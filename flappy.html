@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flappy Bird | Charlie Cantwell</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .flappy-shell {
+      text-align: center;
+    }
+
+    .flappy-canvas {
+      position: relative;
+      max-width: 430px;
+      margin: 0 auto;
+    }
+
+    #game {
+      background: #38bdf8;
+      display: block;
+      margin: 0 auto;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    #score {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(8, 17, 29, 0.7);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <main class="game-page">
+    <div class="game-frame flappy-shell">
+      <a class="back-link" href="index.html">← Back to Home</a>
+
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Action Game</p>
+          <h1>Flappy Bird Solo</h1>
+          <p>Tap, click, or press a key to fly through the gaps and survive longer.</p>
+        </div>
+      </div>
+
+      <div class="flappy-canvas">
+        <div id="score">Score: 0</div>
+        <canvas id="game" width="400" height="600"></canvas>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    window.onload = function () {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+
+      let gameOver = false;
+      let score = 0;
+      let gameTime = 0;
+      let pipeSpeed = 1.2;
+
+      const player = {
+        x: 80,
+        y: 300,
+        velocity: 0,
+        gravity: 0.4,
+        jump: -7,
+        size: 12
+      };
+
+      let pipes = [];
+
+      function spawnPipe() {
+        const gap = Math.max(120, 180 - gameTime * 0.2);
+        const top = Math.random() * 250 + 80;
+
+        pipes.push({
+          x: 400,
+          top,
+          bottom: top + gap,
+          passed: false
+        });
+      }
+
+      document.addEventListener("keydown", jump);
+      document.addEventListener("click", jump);
+
+      function jump() {
+        if (!gameOver) {
+          player.velocity = player.jump;
+        } else {
+          restart();
+        }
+      }
+
+      function update() {
+        if (gameOver) return;
+
+        gameTime++;
+        pipeSpeed = Math.min(3.5, 1.2 + gameTime * 0.0015);
+
+        player.velocity += player.gravity;
+        player.y += player.velocity;
+
+        if (pipes.length === 0 || pipes[pipes.length - 1].x < 260) {
+          spawnPipe();
+        }
+
+        pipes.forEach((pipe) => {
+          pipe.x -= pipeSpeed;
+
+          if (!pipe.passed && pipe.x < player.x) {
+            score++;
+            pipe.passed = true;
+          }
+
+          if (
+            player.x > pipe.x &&
+            player.x < pipe.x + 50 &&
+            (player.y < pipe.top || player.y > pipe.bottom)
+          ) {
+            gameOver = true;
+          }
+        });
+
+        if (player.y > 600 || player.y < 0) {
+          gameOver = true;
+        }
+
+        pipes = pipes.filter((p) => p.x > -60);
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, 400, 600);
+
+        ctx.fillStyle = "yellow";
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.size, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "green";
+        pipes.forEach((p) => {
+          ctx.fillRect(p.x, 0, 50, p.top);
+          ctx.fillRect(p.x, p.bottom, 50, 600);
+        });
+
+        if (gameOver) {
+          ctx.fillStyle = "black";
+          ctx.font = "30px sans-serif";
+          ctx.fillText("Game Over", 120, 300);
+          ctx.font = "16px sans-serif";
+          ctx.fillText("Click to Restart", 130, 340);
+        }
+      }
+
+      function updateUI() {
+        document.getElementById("score").innerText = "Score: " + score;
+      }
+
+      function loop() {
+        update();
+        draw();
+        updateUI();
+        requestAnimationFrame(loop);
+      }
+
+      function restart() {
+        player.y = 300;
+        player.velocity = 0;
+        pipes = [];
+        score = 0;
+        gameOver = false;
+        gameTime = 0;
+        pipeSpeed = 1.2;
+      }
+
+      loop();
+    };
+  </script>
+</body>
+</html>

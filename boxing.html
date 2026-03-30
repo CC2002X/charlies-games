@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stickman Boxing Pro | Charlie Cantwell</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .boxing-shell {
+      text-align: center;
+    }
+
+    .boxing-app {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 22px;
+      border-radius: 24px;
+      background: rgba(8, 15, 25, 0.75);
+      border: 1px solid rgba(107, 184, 255, 0.16);
+    }
+
+    .boxing-app h2 {
+      margin-top: 0;
+      font-family: "Sora", sans-serif;
+    }
+
+    .controls,
+    .actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    select,
+    button {
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 0;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    button {
+      background: linear-gradient(135deg, #6bb8ff, #7ff0c5);
+      color: #06111d;
+      font-weight: 700;
+    }
+
+    .bar-wrap {
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+
+    .bar {
+      height: 16px;
+      background: linear-gradient(90deg, #84ffb7, #13a86d);
+      width: 100%;
+    }
+
+    #game {
+      display: block;
+      margin: 18px auto;
+      background: #0f172a;
+      border-radius: 16px;
+      max-width: 100%;
+    }
+
+    #log {
+      min-height: 22px;
+    }
+
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      z-index: 30;
+    }
+  </style>
+</head>
+<body>
+  <main class="game-page">
+    <div class="game-frame boxing-shell">
+      <a class="back-link" href="index.html">← Back to Home</a>
+
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Fighting Game</p>
+          <h1>Stickman Boxing Pro</h1>
+          <p>Punch, block, dodge, and survive a fast one-on-one canvas fight.</p>
+        </div>
+      </div>
+
+      <div class="boxing-app">
+        <h2>Stickman Boxing Pro</h2>
+
+        <div class="controls">
+          <label for="difficulty">Difficulty</label>
+          <select id="difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+          <button onclick="init()">Start Game</button>
+        </div>
+
+        <div>Player</div>
+        <div class="bar-wrap"><div id="playerBar" class="bar"></div></div>
+
+        <div>Enemy</div>
+        <div class="bar-wrap"><div id="enemyBar" class="bar"></div></div>
+
+        <canvas id="game" width="650" height="300"></canvas>
+
+        <div class="actions">
+          <button onclick="move(-1)">Left</button>
+          <button onclick="move(1)">Right</button>
+          <button onclick="attack()">Punch</button>
+          <button onclick="block()">Block</button>
+          <button onclick="dodge()">Dodge</button>
+        </div>
+
+        <div id="log"></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="overlay">
+    <h2 id="result"></h2>
+    <button onclick="init()">Play Again</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const DIFFICULTY = {
+      easy: { aggression: 0.4, dmg: 0.7, speed: 6 },
+      medium: { aggression: 0.6, dmg: 1.0, speed: 8 },
+      hard: { aggression: 0.85, dmg: 1.3, speed: 11 }
+    };
+
+    let player;
+    let enemy;
+    let gameOver;
+    let config;
+    let isBlocking = false;
+    let isDodging = false;
+
+    function init() {
+      config = DIFFICULTY[document.getElementById("difficulty").value];
+
+      player = { x: 120, health: 100, punching: false };
+      enemy = { x: 520, health: 100 };
+
+      gameOver = false;
+      isBlocking = false;
+      isDodging = false;
+
+      document.getElementById("overlay").style.display = "none";
+      log("Fight started!");
+      updateBars();
+    }
+
+    function log(msg) {
+      document.getElementById("log").innerText = msg;
+    }
+
+    function move(dir) {
+      if (gameOver) return;
+      player.x = Math.max(20, Math.min(630, player.x + dir * 20));
+    }
+
+    function attack() {
+      if (gameOver) return;
+
+      player.punching = true;
+      setTimeout(() => {
+        player.punching = false;
+      }, 120);
+
+      const dist = Math.abs(player.x - enemy.x);
+
+      if (dist < 90) {
+        const dmg = Math.random() * 10 + 8;
+        enemy.health -= dmg;
+        log("Hit -" + dmg.toFixed(1));
+      } else {
+        log("Miss");
+      }
+
+      enemyAI();
+      update();
+    }
+
+    function block() {
+      if (gameOver) return;
+      isBlocking = true;
+      log("Blocking");
+      setTimeout(() => {
+        isBlocking = false;
+      }, 500);
+      enemyAI();
+    }
+
+    function dodge() {
+      if (gameOver) return;
+      isDodging = true;
+      log("Dodging");
+      setTimeout(() => {
+        isDodging = false;
+      }, 500);
+      enemyAI();
+    }
+
+    function enemyAI() {
+      if (gameOver) return;
+
+      enemy.x += enemy.x > player.x ? -config.speed : config.speed;
+
+      const dist = Math.abs(player.x - enemy.x);
+
+      if (dist < 90 && Math.random() < config.aggression) {
+        let dmg = (Math.random() * 10 + 6) * config.dmg;
+
+        if (isDodging && Math.random() > 0.5) {
+          log("Dodged!");
+          return;
+        }
+
+        if (isBlocking) {
+          dmg *= 0.5;
+          log("Blocked!");
+        } else {
+          log("Enemy -" + dmg.toFixed(1));
+        }
+
+        player.health -= dmg;
+      }
+    }
+
+    function updateBars() {
+      player.health = Math.max(0, player.health);
+      enemy.health = Math.max(0, enemy.health);
+
+      document.getElementById("playerBar").style.width = player.health + "%";
+      document.getElementById("enemyBar").style.width = enemy.health + "%";
+
+      if (enemy.health <= 0) end("YOU WIN");
+      if (player.health <= 0) end("YOU LOSE");
+    }
+
+    function update() {
+      updateBars();
+    }
+
+    function end(text) {
+      gameOver = true;
+      document.getElementById("overlay").style.display = "flex";
+      document.getElementById("result").innerText = text;
+    }
+
+    function drawStick(x, color, punch = false, dir = 1) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+
+      ctx.beginPath();
+      ctx.arc(x, 90, 10, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x, 100);
+      ctx.lineTo(x, 150);
+      ctx.stroke();
+
+      ctx.beginPath();
+      if (punch) {
+        ctx.moveTo(x, 120);
+        ctx.lineTo(x + dir * 30, 120);
+      } else {
+        ctx.moveTo(x, 120);
+        ctx.lineTo(x - 15, 135);
+        ctx.moveTo(x, 120);
+        ctx.lineTo(x + 15, 135);
+      }
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x, 150);
+      ctx.lineTo(x - 10, 180);
+      ctx.moveTo(x, 150);
+      ctx.lineTo(x + 10, 180);
+      ctx.stroke();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawStick(player.x, "#ff4d4d", player.punching, 1);
+      drawStick(enemy.x, "#22d3ee", false, -1);
+    }
+
+    function loop() {
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") move(-1);
+      if (e.key === "ArrowRight") move(1);
+      if (e.key === "a") attack();
+      if (e.key === "s") block();
+      if (e.key === "d") dodge();
+    });
+
+    init();
+    loop();
+  </script>
+</body>
+</html>

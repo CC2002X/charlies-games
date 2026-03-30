@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetris | Charlie Cantwell</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .tetris-shell {
+      text-align: center;
+    }
+
+    .tetris-actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .tetris-actions button {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #5fd7ff, #7ff0c5);
+      color: #06111d;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    #container {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 22px;
+    }
+
+    #game {
+      background: #020617;
+      border: 4px solid #38bdf8;
+      border-radius: 10px;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.35);
+    }
+
+    #scoreboard {
+      text-align: left;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 16px;
+      border-radius: 18px;
+      width: 180px;
+    }
+
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.82);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      cursor: pointer;
+      z-index: 25;
+      white-space: pre-line;
+    }
+  </style>
+</head>
+<body>
+  <main class="game-page">
+    <div class="game-frame tetris-shell">
+      <a class="back-link" href="index.html">← Back to Home</a>
+
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Arcade Game</p>
+          <h1>Tetris</h1>
+          <p>Stack blocks, clear lines, and compete against your own saved local highscores.</p>
+        </div>
+      </div>
+
+      <div class="tetris-actions">
+        <button id="startBtn">Start</button>
+        <button id="pauseBtn">Pause</button>
+        <button id="restartBtn">Restart</button>
+      </div>
+
+      <div id="container">
+        <canvas id="game" width="240" height="400"></canvas>
+
+        <div id="scoreboard">
+          <h3>Scores</h3>
+          <div id="current">Score: 0</div>
+          <hr>
+          <div id="highscores"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="overlay">
+    <h1 id="overlayText">Click or Press Space to Start</h1>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const overlay = document.getElementById("overlay");
+    const currentScoreEl = document.getElementById("current");
+    const highscoresEl = document.getElementById("highscores");
+
+    const COLS = 12;
+    const ROWS = 20;
+    const SIZE = 20;
+
+    let board;
+    let current;
+    let score;
+    let interval = null;
+    let speed = 500;
+
+    let running = false;
+    let paused = false;
+
+    let highscores = JSON.parse(localStorage.getItem("tetrisScores")) || [];
+
+    function saveScore(newScore) {
+      highscores.push(newScore);
+      highscores.sort((a, b) => b - a);
+      highscores = highscores.slice(0, 5);
+      localStorage.setItem("tetrisScores", JSON.stringify(highscores));
+      updateScoreboard();
+    }
+
+    function updateScoreboard() {
+      highscoresEl.innerHTML = highscores.map((s, i) => `${i + 1}. ${s}`).join("<br>");
+    }
+
+    const pieces = [
+      [[1, 1, 1, 1]],
+      [[1, 1], [1, 1]],
+      [[0, 1, 0], [1, 1, 1]],
+      [[1, 0, 0], [1, 1, 1]],
+      [[0, 0, 1], [1, 1, 1]],
+      [[1, 1, 0], [0, 1, 1]],
+      [[0, 1, 1], [1, 1, 0]]
+    ];
+
+    function init() {
+      board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+      current = newPiece();
+      score = 0;
+      speed = 500;
+      updateScoreboard();
+      currentScoreEl.innerText = "Score: 0";
+    }
+
+    function newPiece() {
+      const shape = pieces[Math.floor(Math.random() * pieces.length)];
+      return {
+        shape,
+        x: Math.floor(COLS / 2) - Math.ceil(shape[0].length / 2),
+        y: 0
+      };
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          if (board[y][x]) {
+            drawBlock(x, y, "#22c55e");
+          }
+        }
+      }
+
+      current.shape.forEach((row, dy) => {
+        row.forEach((val, dx) => {
+          if (val) {
+            drawBlock(current.x + dx, current.y + dy, "#eab308");
+          }
+        });
+      });
+    }
+
+    function drawBlock(x, y, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x * SIZE, y * SIZE, SIZE, SIZE);
+      ctx.strokeStyle = "#111";
+      ctx.strokeRect(x * SIZE, y * SIZE, SIZE, SIZE);
+    }
+
+    function collide(px, py, shape) {
+      return shape.some((row, dy) =>
+        row.some((val, dx) => {
+          if (!val) return false;
+          const x = px + dx;
+          const y = py + dy;
+          return x < 0 || x >= COLS || y >= ROWS || (board[y] && board[y][x]);
+        })
+      );
+    }
+
+    function merge() {
+      current.shape.forEach((row, dy) => {
+        row.forEach((val, dx) => {
+          if (val) {
+            board[current.y + dy][current.x + dx] = 1;
+          }
+        });
+      });
+    }
+
+    function clearLines() {
+      for (let y = ROWS - 1; y >= 0; y--) {
+        if (board[y].every((cell) => cell)) {
+          board.splice(y, 1);
+          board.unshift(Array(COLS).fill(0));
+          score += 100;
+          speed = Math.max(100, speed - 20);
+          restartLoop();
+          y++;
+        }
+      }
+    }
+
+    function rotate(shape) {
+      return shape[0].map((_, i) => shape.map((r) => r[i]).reverse());
+    }
+
+    function gameLoop() {
+      if (!running || paused) return;
+
+      current.y++;
+
+      if (collide(current.x, current.y, current.shape)) {
+        current.y--;
+        merge();
+        clearLines();
+        current = newPiece();
+
+        if (collide(current.x, current.y, current.shape)) {
+          endGame();
+          return;
+        }
+      }
+
+      draw();
+      currentScoreEl.innerText = "Score: " + score;
+    }
+
+    function restartLoop() {
+      clearInterval(interval);
+      interval = setInterval(gameLoop, speed);
+    }
+
+    function startGame() {
+      init();
+      running = true;
+      paused = false;
+      overlay.style.display = "none";
+      restartLoop();
+      draw();
+    }
+
+    document.getElementById("startBtn").onclick = startGame;
+    document.getElementById("pauseBtn").onclick = () => {
+      if (!running) return;
+      paused = !paused;
+      overlay.style.display = paused ? "flex" : "none";
+      document.getElementById("overlayText").innerText = paused ? "Paused" : "Click or Press Space to Start";
+    };
+    document.getElementById("restartBtn").onclick = startGame;
+
+    overlay.onclick = startGame;
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && !running) {
+        startGame();
+        return;
+      }
+
+      if (!running || paused) return;
+
+      if (e.key === "ArrowLeft") {
+        current.x--;
+        if (collide(current.x, current.y, current.shape)) current.x++;
+      }
+      if (e.key === "ArrowRight") {
+        current.x++;
+        if (collide(current.x, current.y, current.shape)) current.x--;
+      }
+      if (e.key === "ArrowDown") {
+        current.y++;
+        if (collide(current.x, current.y, current.shape)) current.y--;
+      }
+      if (e.key === "ArrowUp") {
+        const r = rotate(current.shape);
+        if (!collide(current.x, current.y, r)) {
+          current.shape = r;
+        }
+      }
+
+      draw();
+    });
+
+    function endGame() {
+      running = false;
+      clearInterval(interval);
+      saveScore(score);
+      overlay.style.display = "flex";
+      document.getElementById("overlayText").innerText = `Game Over - Score: ${score}\nClick to Restart`;
+    }
+
+    init();
+    draw();
+    updateScoreboard();
+  </script>
+</body>
+</html>

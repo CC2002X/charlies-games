@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chess | Charlie Cantwell</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .chess-wrap {
+      font-family: "Space Grotesk", sans-serif;
+      text-align: center;
+    }
+
+    .chess-container {
+      max-width: 540px;
+      margin: 0 auto;
+      padding: 22px;
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.26);
+    }
+
+    .chess-board {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(38px, 58px));
+      grid-template-rows: repeat(8, minmax(38px, 58px));
+      justify-content: center;
+      margin: 16px auto;
+    }
+
+    .cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.4rem, 4vw, 2rem);
+      cursor: pointer;
+      user-select: none;
+      aspect-ratio: 1;
+    }
+
+    .light {
+      background: #f0d9b5;
+      color: #18202c;
+    }
+
+    .darkSquare {
+      background: #b58863;
+      color: #18202c;
+    }
+
+    .highlight {
+      outline: 4px solid #ffd166;
+      outline-offset: -4px;
+    }
+
+    .moveHighlight {
+      box-shadow: inset 0 0 0 999px rgba(255, 209, 102, 0.4);
+    }
+
+    .timer {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .timer div,
+    #status {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .controls button {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--accent), #89d6ff);
+      color: #05111d;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main class="game-page">
+    <div class="game-frame chess-wrap">
+      <a class="back-link" href="index.html">← Back to Home</a>
+
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Strategy Game</p>
+          <h1>Chess</h1>
+          <p>A custom browser chess game with a timer, undo support, and a simple AI opponent.</p>
+          <div class="meta-row">
+            <span class="meta-pill">Custom ruleset</span>
+            <span class="meta-pill">Turn-based strategy</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="chess-container">
+        <div class="timer">
+          <div id="whiteTimer">White: 05:00</div>
+          <div id="blackTimer">Black: 05:00</div>
+        </div>
+
+        <div class="chess-board" id="board"></div>
+        <div id="status">White to move</div>
+
+        <div class="controls">
+          <button onclick="undoMove()">Undo</button>
+          <button onclick="restart()">Restart</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const boardEl = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const whiteTimerEl = document.getElementById("whiteTimer");
+    const blackTimerEl = document.getElementById("blackTimer");
+
+    const pieces = { r: "♜", n: "♞", b: "♝", q: "♛", k: "♚", p: "♟", R: "♖", N: "♘", B: "♗", Q: "♕", K: "♔", P: "♙" };
+    const values = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+
+    let board;
+    let turn = "w";
+    let selected = null;
+    let possibleMoves = [];
+    let whiteTime = 300;
+    let blackTime = 300;
+    let timer = null;
+    let gameOver = false;
+    let history = [];
+
+    function initBoard() {
+      board = [
+        ["r", "n", "b", "q", "k", "b", "n", "r"],
+        ["p", "p", "p", "p", "p", "p", "p", "p"],
+        ["", "", "", "", "", "", "", ""],
+        ["", "", "", "", "", "", "", ""],
+        ["", "", "", "", "", "", "", ""],
+        ["", "", "", "", "", "", "", ""],
+        ["P", "P", "P", "P", "P", "P", "P", "P"],
+        ["R", "N", "B", "Q", "K", "B", "N", "R"]
+      ];
+      turn = "w";
+      selected = null;
+      possibleMoves = [];
+      whiteTime = 300;
+      blackTime = 300;
+      gameOver = false;
+      history = [];
+      startTimer();
+      drawBoard();
+      updateTimers();
+    }
+
+    function startTimer() {
+      clearInterval(timer);
+      timer = setInterval(() => {
+        if (gameOver) return;
+        if (turn === "w") {
+          whiteTime--;
+        } else {
+          blackTime--;
+        }
+        updateTimers();
+        if (whiteTime <= 0 || blackTime <= 0) {
+          gameOver = true;
+          statusEl.textContent = whiteTime <= 0 ? "Black wins on time" : "White wins on time";
+        }
+      }, 1000);
+    }
+
+    function fmt(t) {
+      return `${String((t / 60) | 0).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+    }
+
+    function updateTimers() {
+      whiteTimerEl.textContent = `White: ${fmt(whiteTime)}`;
+      blackTimerEl.textContent = `Black: ${fmt(blackTime)}`;
+    }
+
+    function drawBoard() {
+      boardEl.innerHTML = "";
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const c = document.createElement("div");
+          c.className = "cell " + ((x + y) % 2 ? "darkSquare" : "light");
+          if (selected && selected.x === x && selected.y === y) c.classList.add("highlight");
+          if (possibleMoves.some((m) => m.x === x && m.y === y)) c.classList.add("moveHighlight");
+          c.textContent = pieces[board[y][x]] || "";
+          c.onclick = () => clickCell(x, y);
+          boardEl.appendChild(c);
+        }
+      }
+      statusEl.textContent = turn === "w" ? "White to move" : "Black thinking...";
+    }
+
+    function clickCell(x, y) {
+      if (gameOver || turn !== "w") return;
+      const p = board[y][x];
+      if (selected) {
+        if (possibleMoves.some((m) => m.x === x && m.y === y)) {
+          saveState();
+          applyMove(board, { x1: selected.x, y1: selected.y, x2: x, y2: y });
+          turn = "b";
+          setTimeout(aiMove, 150);
+        }
+        selected = null;
+        possibleMoves = [];
+      } else if (p && isWhite(p)) {
+        selected = { x, y };
+        possibleMoves = getLegalMoves(board, x, y, "w");
+      }
+      drawBoard();
+    }
+
+    function saveState() {
+      history.push({
+        board: clone(board),
+        turn,
+        whiteTime,
+        blackTime
+      });
+    }
+
+    function undoMove() {
+      if (!history.length) return;
+      const h = history.pop();
+      board = h.board;
+      turn = h.turn;
+      whiteTime = h.whiteTime;
+      blackTime = h.blackTime;
+      gameOver = false;
+      drawBoard();
+      updateTimers();
+    }
+
+    function aiMove() {
+      let best = -Infinity;
+      let bestMoves = [];
+      for (const m of allMoves(board, "b")) {
+        const b2 = clone(board);
+        applyMove(b2, m);
+        const score = minimax(b2, 1, false);
+        if (score > best) {
+          best = score;
+          bestMoves = [m];
+        } else if (score === best) {
+          bestMoves.push(m);
+        }
+      }
+      if (!bestMoves.length) {
+        gameOver = true;
+        return;
+      }
+      saveState();
+      applyMove(board, bestMoves[Math.random() * bestMoves.length | 0]);
+      turn = "w";
+      drawBoard();
+    }
+
+    function minimax(b, depth, max) {
+      if (depth === 0) return evaluate(b);
+      const color = max ? "b" : "w";
+      const moves = allMoves(b, color);
+      if (max) {
+        let v = -Infinity;
+        for (const m of moves) {
+          const b2 = clone(b);
+          applyMove(b2, m);
+          v = Math.max(v, minimax(b2, depth - 1, false));
+        }
+        return v;
+      }
+
+      let v = Infinity;
+      for (const m of moves) {
+        const b2 = clone(b);
+        applyMove(b2, m);
+        v = Math.min(v, minimax(b2, depth - 1, true));
+      }
+      return v;
+    }
+
+    function evaluate(b) {
+      let s = 0;
+      for (const p of b.flat()) {
+        if (!p) continue;
+        s += isBlack(p) ? values[p.toLowerCase()] : -values[p.toLowerCase()];
+      }
+      return s;
+    }
+
+    function allMoves(b, color) {
+      const result = [];
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const p = b[y][x];
+          if (p && ((color === "w" && isWhite(p)) || (color === "b" && isBlack(p)))) {
+            getLegalMoves(b, x, y, color).forEach((m) => result.push({ x1: x, y1: y, x2: m.x, y2: m.y }));
+          }
+        }
+      }
+      return result;
+    }
+
+    function getLegalMoves(b, x, y, color) {
+      const result = [];
+      const p = b[y][x];
+      if (!p) return result;
+      for (let yy = 0; yy < 8; yy++) {
+        for (let xx = 0; xx < 8; xx++) {
+          if (isLegalMove(b, p, x, y, xx, yy)) {
+            const b2 = clone(b);
+            applyMove(b2, { x1: x, y1: y, x2: xx, y2: yy });
+            if (!kingInCheck(b2, color)) result.push({ x: xx, y: yy });
+          }
+        }
+      }
+      return result;
+    }
+
+    function kingInCheck(b, color) {
+      const king = color === "w" ? "K" : "k";
+      let kx = -1;
+      let ky = -1;
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          if (b[y][x] === king) {
+            kx = x;
+            ky = y;
+          }
+        }
+      }
+      if (kx === -1) return true;
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) {
+          const p = b[y][x];
+          if (p && !sameColor(p, king) && isLegalMove(b, p, x, y, kx, ky)) return true;
+        }
+      }
+      return false;
+    }
+
+    function isLegalMove(b, p, x1, y1, x2, y2) {
+      if (!p) return false;
+      if (x2 < 0 || x2 > 7 || y2 < 0 || y2 > 7) return false;
+      if (x1 === x2 && y1 === y2) return false;
+      const t = b[y2][x2];
+      if (t && sameColor(p, t)) return false;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+
+      switch (p.toLowerCase()) {
+        case "p":
+          return (dx === 0 && dy === (isWhite(p) ? -1 : 1) && !t) ||
+            (Math.abs(dx) === 1 && dy === (isWhite(p) ? -1 : 1) && t);
+        case "r":
+          return (dx === 0 || dy === 0) && clearLine(b, x1, y1, x2, y2);
+        case "b":
+          return Math.abs(dx) === Math.abs(dy) && clearLine(b, x1, y1, x2, y2);
+        case "q":
+          return clearLine(b, x1, y1, x2, y2) && (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy));
+        case "n":
+          return Math.abs(dx) * Math.abs(dy) === 2;
+        case "k":
+          return Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+        default:
+          return false;
+      }
+    }
+
+    function clearLine(b, x1, y1, x2, y2) {
+      const dx = Math.sign(x2 - x1);
+      const dy = Math.sign(y2 - y1);
+      let x = x1 + dx;
+      let y = y1 + dy;
+      while (x !== x2 || y !== y2) {
+        if (x < 0 || x > 7 || y < 0 || y > 7) return false;
+        if (!b[y]) return false;
+        if (b[y][x]) return false;
+        x += dx;
+        y += dy;
+      }
+      return true;
+    }
+
+    const clone = (b) => b.map((r) => r.slice());
+
+    function applyMove(b, m) {
+      b[m.y2][m.x2] = b[m.y1][m.x1];
+      b[m.y1][m.x1] = "";
+    }
+
+    const isWhite = (p) => p === p.toUpperCase();
+    const isBlack = (p) => p === p.toLowerCase();
+    const sameColor = (a, b) => isWhite(a) === isWhite(b);
+
+    function restart() {
+      initBoard();
+    }
+
+    initBoard();
+  </script>
+</body>
+</html>

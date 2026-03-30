@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Memory Game | Charlie Cantwell</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .memory-shell {
+      text-align: center;
+    }
+
+    .memory-actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .memory-actions button {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #6bb8ff, #9c8dff);
+      color: #06111d;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(60px, 90px));
+      gap: 12px;
+      justify-content: center;
+      margin-top: 12px;
+    }
+
+    .card {
+      aspect-ratio: 1;
+      background: #26354b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      cursor: pointer;
+      border-radius: 16px;
+      box-shadow: inset 0 -8px 20px rgba(0, 0, 0, 0.18);
+    }
+  </style>
+</head>
+<body>
+  <main class="game-page">
+    <div class="game-frame memory-shell">
+      <a class="back-link" href="index.html">← Back to Home</a>
+
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Puzzle Game</p>
+          <h1>Memory Game</h1>
+          <p>Flip cards, match pairs, use the preview, and pause whenever you want.</p>
+        </div>
+      </div>
+
+      <div class="memory-actions">
+        <button onclick="restartGame()">Restart</button>
+        <button onclick="togglePause()">Pause</button>
+      </div>
+
+      <div class="grid" id="grid"></div>
+    </div>
+  </main>
+
+  <script>
+    const symbols = ["🍎", "🍌", "🍇", "🍓", "🍍", "🥝", "🍒", "🍉"];
+
+    let cards = [];
+    let first = null;
+    let second = null;
+    let lock = false;
+    let paused = false;
+
+    function init() {
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+
+      cards = [...symbols, ...symbols].sort(() => 0.5 - Math.random());
+
+      cards.forEach((symbol) => {
+        const div = document.createElement("div");
+        div.className = "card";
+        div.dataset.value = symbol;
+
+        div.onclick = () => {
+          if (lock || paused || div.innerText) return;
+
+          div.innerText = symbol;
+
+          if (!first) {
+            first = div;
+          } else {
+            second = div;
+            lock = true;
+
+            if (first.dataset.value !== second.dataset.value) {
+              setTimeout(() => {
+                first.innerText = "";
+                second.innerText = "";
+                first = null;
+                second = null;
+                lock = false;
+              }, 800);
+            } else {
+              first = null;
+              second = null;
+              lock = false;
+            }
+          }
+        };
+
+        grid.appendChild(div);
+      });
+
+      previewBoard();
+    }
+
+    function previewBoard() {
+      lock = true;
+
+      document.querySelectorAll(".card").forEach((card) => {
+        card.innerText = card.dataset.value;
+      });
+
+      setTimeout(() => {
+        document.querySelectorAll(".card").forEach((card) => {
+          card.innerText = "";
+        });
+        lock = false;
+      }, 2000);
+    }
+
+    function restartGame() {
+      first = null;
+      second = null;
+      lock = false;
+      paused = false;
+      document.querySelector("button[onclick='togglePause()']").innerText = "Pause";
+      init();
+    }
+
+    function togglePause() {
+      paused = !paused;
+
+      const btn = document.querySelector("button[onclick='togglePause()']");
+      btn.innerText = paused ? "Resume" : "Pause";
+
+      if (paused) {
+        document.querySelectorAll(".card").forEach((c) => {
+          if (!c.innerText) c.innerText = "❓";
+        });
+      } else {
+        document.querySelectorAll(".card").forEach((c) => {
+          if (c.innerText === "❓") c.innerText = "";
+        });
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
